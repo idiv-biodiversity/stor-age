@@ -7,6 +7,7 @@ mod config;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, IsTerminal, Read, Write};
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use stor_age::Data;
@@ -17,7 +18,7 @@ use crate::config::Config;
 fn main() -> Result<()> {
     let stdin_terminal = std::io::stdin().is_terminal();
     let args = cli::build(stdin_terminal).get_matches();
-    let config = Config::from_args(&args);
+    let config = Config::from_args(&args)?;
 
     if config.debug {
         env_logger::Builder::default()
@@ -55,6 +56,11 @@ pub fn run(dirs: &[&str], config: &Config) {
     let mut results: BTreeMap<&str, Data> = BTreeMap::new();
 
     for dir in dirs {
+        if config.excluded(Path::new(dir), Path::new(dir)) {
+            log::debug!("skipping excluded directory: {dir}");
+            continue;
+        }
+
         if config.progress {
             log::info!("analyzing {dir}");
         }
@@ -122,22 +128,22 @@ pub fn run(dirs: &[&str], config: &Config) {
     }
 }
 
-#[cfg(not(feature = "storage-scale"))]
 fn run_conditional(dir: &str, config: &Config) -> Result<Data> {
-    stor_age::universal(dir, &config.ages_in_days, config.one_file_system)
-}
-
-#[cfg(feature = "storage-scale")]
-fn run_conditional(dir: &str, config: &Config) -> Result<Data> {
+    #[cfg(feature = "storage-scale")]
     if config.storage_scale {
-        stor_age::storage_scale(
+        return stor_age::storage_scale(
             dir,
             &config.ages_in_days,
             config.storage_scale_nodes.as_deref(),
             config.storage_scale_local_work_dir.as_deref(),
             config.storage_scale_global_work_dir.as_deref(),
-        )
-    } else {
-        stor_age::universal(dir, &config.ages_in_days, config.one_file_system)
+        );
     }
+
+    stor_age::universal_with_filter(
+        dir,
+        &config.ages_in_days,
+        config.one_file_system,
+        |path| !config.excluded(path, Path::new(dir)),
+    )
 }

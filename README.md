@@ -59,6 +59,25 @@ Directory             Age Bytes     Accessed  Percent Modified  Percent Files Ac
 *multiple ages* and *mulitple directories* and the command-line argument parser
 needs a way to distinguish these two lists.
 
+### Excluding directories
+
+Use `--exclude` once per glob. Quote patterns so the shell passes them to
+`stor-age` unchanged.
+
+```console
+$ stor-age --exclude '.git' --exclude 'build-*' --exclude 'src/tmp' 90 -- ~/projects
+```
+
+This skips `.git` directories, any directory whose name starts with `build-`,
+and the `src/tmp` subtree under `~/projects`. Matching is case-sensitive. Patterns
+match directory names, paths as supplied, or paths relative to each input
+directory. Use `*` within a path component and `**` to span directories.
+Matching input directories (including those read from standard input) are
+omitted from the report. Matching regular files still count.
+
+Exclusions require universal traversal and cannot be combined with
+`--storage-scale` or options that imply it.
+
 ### Metrics for Monitoring Systems
 
 Iterate over a set of directories with `find`-like tools:
