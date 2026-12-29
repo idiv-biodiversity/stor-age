@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use clap::builder::{EnumValueParser, PossibleValue};
+use clap::builder::{
+    EnumValueParser, NonEmptyStringValueParser, PossibleValue,
+};
 use clap::value_parser;
 use clap::{Arg, ArgAction, Command, ValueEnum};
 use clap::{crate_description, crate_name, crate_version};
@@ -105,6 +107,7 @@ pub fn build(stdin_terminal: bool) -> Command {
         .arg(age)
         .arg(dir)
         .arg(debug)
+        .arg(exclude_arg())
         .arg(output_format)
         .arg(output_path)
         .arg(progress)
@@ -113,6 +116,22 @@ pub fn build(stdin_terminal: bool) -> Command {
         .disable_version_flag(true)
         .arg(help)
         .arg(version)
+}
+
+fn exclude_arg() -> Arg {
+    Arg::new("exclude")
+        .long("exclude")
+        .value_name("GLOB")
+        .help("skip matching directories (repeatable)")
+        .long_help(
+"Skip input directories and subdirectories matching a glob. Match directory \
+ names at any depth, paths as supplied, or paths relative to each input \
+ directory. Use * within a component and ** to match across directories. \
+ Quote the glob to prevent shell expansion. Repeat to exclude more patterns."
+        )
+        .action(ArgAction::Append)
+        .value_parser(NonEmptyStringValueParser::new())
+        .display_order(2)
 }
 
 fn conditional_compilation_args() -> Vec<Arg> {
@@ -132,6 +151,7 @@ fn conditional_compilation_args() -> Vec<Arg> {
         #[cfg(feature = "storage-scale")]
         Arg::new("storage-scale")
             .long("storage-scale")
+            .conflicts_with("exclude")
             .visible_aliases(["gpfs", "spectrum-scale"])
             .action(ArgAction::SetTrue)
             .help_heading("IBM Storage Scale Options")
@@ -148,6 +168,7 @@ fn conditional_compilation_args() -> Vec<Arg> {
         #[cfg(feature = "storage-scale")]
         Arg::new("storage-scale-N")
             .long("storage-scale-N")
+            .conflicts_with("exclude")
             .visible_aliases(["gpfs-N", "spectrum-scale-N"])
             .action(ArgAction::Set)
             .help_heading("IBM Storage Scale Options")
@@ -161,6 +182,7 @@ fn conditional_compilation_args() -> Vec<Arg> {
         #[cfg(feature = "storage-scale")]
         Arg::new("storage-scale-g")
             .long("storage-scale-g")
+            .conflicts_with("exclude")
             .visible_aliases(["gpfs-g", "spectrum-scale-g"])
             .help_heading("IBM Storage Scale Options")
             .help("use for mmapplypolicy -g argument")
@@ -175,6 +197,7 @@ fn conditional_compilation_args() -> Vec<Arg> {
         #[cfg(feature = "storage-scale")]
         Arg::new("storage-scale-s")
             .long("storage-scale-s")
+            .conflicts_with("exclude")
             .visible_aliases(["gpfs-s", "spectrum-scale-s"])
             .help_heading("IBM Storage Scale Options")
             .help("use for mmapplypolicy -s argument and policy output")

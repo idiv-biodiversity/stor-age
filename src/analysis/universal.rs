@@ -20,8 +20,24 @@ use crate::Data;
 pub fn run(
     dir: &str,
     ages_in_days: &[u64],
+    one_file_system: bool,
+) -> Result<Data> {
+    run_with_filter(dir, ages_in_days, one_file_system, |_| true)
+}
+
+/// Runs universal traversal, descending only into subdirectories for which
+/// the filter returns true. The input directory itself is always scanned.
+///
+/// # Errors
+///
+/// - walking directory
+/// - reading inode metadata
+pub fn run_with_filter(
+    dir: &str,
+    ages_in_days: &[u64],
     // ALLOW not needed on non-unix platforms
     #[allow(unused_variables)] one_file_system: bool,
+    filter: impl Fn(&Path) -> bool,
 ) -> Result<Data> {
     let thresholds = thresholds(ages_in_days);
 
@@ -35,7 +51,7 @@ pub fn run(
     #[cfg(not(target_family = "unix"))]
     let dev = None;
 
-    walk(Path::new(dir), &thresholds, ages_in_days, dev)
+    walk(Path::new(dir), &thresholds, ages_in_days, dev, &filter)
 }
 
 fn thresholds(ages_in_days: &[u64]) -> HashMap<u64, SystemTime> {
@@ -58,11 +74,14 @@ fn walk(
     thresholds: &HashMap<u64, SystemTime>,
     ages_in_days: &[u64],
     dev: Option<u64>,
+    filter: &impl Fn(&Path) -> bool,
 ) -> Result<Data> {
     let data = Data::default().with_ages(ages_in_days);
 
     match fs::read_dir(dir) {
-        Ok(entries) => iterate(entries, data, thresholds, ages_in_days, dev),
+        Ok(entries) => {
+            iterate(entries, data, thresholds, ages_in_days, dev, filter)
+        }
 
         Err(error) if error.kind() == ErrorKind::PermissionDenied => {
             log::info!("skipping permission denied: {}", dir.display());
@@ -79,6 +98,7 @@ fn iterate(
     thresholds: &HashMap<u64, SystemTime>,
     ages_in_days: &[u64],
     dev: Option<u64>,
+    filter: &impl Fn(&Path) -> bool,
 ) -> Result<Data> {
     for entry in entries {
         let entry = entry?;
@@ -114,9 +134,14 @@ fn iterate(
 
             data += current;
         } else if file_type.is_dir() {
+            if !filter(&path) {
+                log::debug!("skipping excluded directory: {}", path.display());
+                continue;
+            }
+
             log::debug!("descending: {}", path.display());
 
-            data += walk(&path, thresholds, ages_in_days, dev)?;
+            data += walk(&path, thresholds, ages_in_days, dev, filter)?;
         } else {
             log::debug!(
                 "skipping neither regular file nor directory: {}",
